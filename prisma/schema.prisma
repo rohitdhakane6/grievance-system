@@ -1,0 +1,186 @@
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+  DEPARTMENT_HEAD
+}
+
+enum GrievanceStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum GrievanceCategory {
+  ADMINISTRATION
+  HOSTEL
+  MESS
+  ACADEMICS
+  SPORTS
+  OTHERS
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified Boolean?
+  role          UserRole  @default(STUDENT)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Better Auth fields
+  sessions      Session[]
+  accounts      Account[]
+  verifications Verification[]
+
+  // Grievance system fields
+  grievances         Grievance[]
+  comments           Comment[]
+  notifications      Notification[]
+  assignedGrievances Grievance[]    @relation("AssignedTo")
+
+  @@map("user")
+}
+
+// Better Auth models
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  expiresAt DateTime
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+  @@map("session")
+}
+
+model Account {
+  id           String    @id @default(cuid())
+  userId       String
+  accountId    String
+  providerId   String
+  accessToken  String?   @db.Text
+  refreshToken String?   @db.Text
+  expiresAt    DateTime?
+  password     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String?
+
+  @@index([identifier, value])
+  @@map("verification")
+}
+
+model Grievance {
+  id           String            @id @default(cuid())
+  title        String
+  description  String            @db.Text
+  category     GrievanceCategory
+  status       GrievanceStatus   @default(PENDING)
+  studentId    String
+  assignedToId String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  resolvedAt   DateTime?
+
+  student       User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assignedTo    User?          @relation("AssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  comments      Comment[]
+  documents     Document[]
+  notifications Notification[]
+
+  @@index([studentId])
+  @@index([assignedToId])
+  @@index([status])
+  @@index([category])
+  @@index([createdAt])
+}
+
+model Comment {
+  id          String   @id @default(cuid())
+  content     String   @db.Text
+  isInternal  Boolean  @default(false) // Internal notes for admins
+  grievanceId String
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  grievance Grievance @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([grievanceId])
+  @@index([userId])
+}
+
+model Document {
+  id          String   @id @default(cuid())
+  fileName    String
+  fileUrl     String
+  fileSize    Int
+  mimeType    String
+  grievanceId String
+  createdAt   DateTime @default(now())
+
+  grievance Grievance @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
+
+  @@index([grievanceId])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  title       String
+  message     String   @db.Text
+  type        String // STATUS_UPDATE, COMMENT, ASSIGNMENT, etc.
+  read        Boolean  @default(false)
+  userId      String
+  grievanceId String?
+  createdAt   DateTime @default(now())
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  grievance Grievance? @relation(fields: [grievanceId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@index([createdAt])
+}

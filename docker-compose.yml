@@ -1,0 +1,17 @@
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:latest
+    container_name: grievance-postgres
+    environment:
+      POSTGRES_USER: grievance_user
+      POSTGRES_PASSWORD: grievance_password
+      POSTGRES_DB: grievance_system
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
